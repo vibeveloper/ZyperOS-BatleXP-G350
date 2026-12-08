@@ -86,24 +86,33 @@ const device_profile device_profile_g350 = {
 	.coreopts = dev_coreopts_g350,
 	.speaker_mono = true,
 	/* PWM0 rumble motor on GPIO0_B7, driven through rocknix-singleadc-joypad
-	 * FF_RUMBLE as on the GKD Pixel 2 */
+	 * FF_RUMBLE as on the GKD Pixel 2 (verified on hardware 2026-12-07) */
 	.rumble = true,
-	/* rocknix-singleadc-joypad with per-direction stick gains in sysfs */
+	/* rocknix-singleadc-joypad with per-direction stick gains in sysfs
+	 * (calibrated across all 8 directions on hardware 2026-12-07) */
 	.stick_gains = true,
-	.player2 = true,
-	.link_wifi = true,
-	.link_cable = true,
-	/* Single top USB-C port shared by charging and computer connection */
+	/* Untried on a G350 and the single top USB-C port is held in ROLE=device
+	 * (PHY ID pin grounded on PCB, proven 2026-12-07), so no USB host mode
+	 * for a Wi-Fi adapter or host-side Link Cable yet */
+	.player2 = false,
+	.link_wifi = false,
+	.link_cable = false,
+	/* Single top USB-C port shared for charging and computer connection
+	 * (answers zyperos.local over the cable, src/shelf_draw.c) */
 	.usb_shared_port = true,
 	/* No Charge Limit: proven on real hardware (2026-12-07) that charging
 	 * goes through an external charger IC (dc-charger/online=1 while
 	 * rk817-charger/online=0 and in=0 V), so RK817's charge-control
 	 * threshold cannot stop charging (same hardware pattern as R36S). */
 	.no_charge_limit = true,
+	/* PX30 VOP-B gamma LUT added in board/g350/dts, as on Pixel 2 and R36S
+	 * (untried on hardware) */
 	.screen_colors = true,
-	/* One GPIO-driven bi-color status LED (gpio2 PB5), as on the R36S */
+	/* One GPIO-driven green status LED (gpio2 PB5, verified 2026-12-07;
+	 * separate orange charging LED is hardware-driven by the charger IC) */
 	.side_lights = (1u << LP_BAR) | (1u << LP_LOW) | (1u << LP_DONE) | (1u << LP_CHEER),
-	.wifi = DEV_WIFI_ADAPTER,
+	/* No built-in radio; single USB-C port is held in ROLE=device */
+	.wifi = DEV_WIFI_NONE,
 	.thermal_zones = g350_zones,
 	/* None until a real G350's battery cutoff is measured under load */
 	.batt_empty_mv = 0,

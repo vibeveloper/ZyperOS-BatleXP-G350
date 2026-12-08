@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # What a release's sources carry of this board that Buildroot's legal-info
 # cannot: what is built outside it. Sourced by scripts/release.sh, with
 # SOURCES (legal-info/sources), DEVICE, DEVICE_NAME and OUTPUT set.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # The BatleXP G350's part of boot.scr; board/g350/boot-slots.cmd follows.
 setenv kernel_addr_r 0x02200000
 setenv zy_root /dev/mmcblk0p

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Assemble out/g350-sdcard.img: the Pixel 2's RK3326 U-Boot (u-boot-px2.bin),
 # BatleXP G350 boot script, device trees, panel overlays (panel-0 ST7703 and
 # panel-1 NV3051D), and A/B root slots.

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Standalone kernel + DTB build for the BatleXP G350 (make g350-kernel):
 # kernel.org 7.1.2 + board/px2/patches/linux + board/px2/linux.config +
 # board/g350/linux-g350.fragment + board/g350/dts/*.

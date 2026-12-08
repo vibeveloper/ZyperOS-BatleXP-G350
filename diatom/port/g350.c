@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
 /* BatleXP G350 port: the GKD Pixel 2's (port/pixel2.c), whose RK3326,
  * Panfrost, KMS flip thread, PWM0 rumble motor, RK817 sound and levels it
  * shares, with the G350's keys and dual analog sticks as our G350 device tree

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # The BatleXP G350's boot.scr tail: board/zyperos/boot-slots.cmd with panel
 # overlay application (zy_panel=, overlays/mipi-panel.dtbo, or
 # zy_panel_default) and optional zy_audio= override.
