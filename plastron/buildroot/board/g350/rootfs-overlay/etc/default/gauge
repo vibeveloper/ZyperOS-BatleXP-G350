@@ -1,0 +1,5 @@
+# plastron's gauge on the BatleXP G350 (package/gauge): RK817 battery and
+# charger paths, MENU > Side Lights setting in .userdata/g350, and its single
+# GPIO-driven bi-color status LED (gpio2 PB5, red:status in board/g350/dts).
+MODE=/mnt/SDCARD/.userdata/g350/side-lights
+ONE_LIGHT=/sys/class/leds/red:status/brightness

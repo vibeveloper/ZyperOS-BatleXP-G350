@@ -214,6 +214,38 @@ static void r36s(void)
 	ck(td_spins(m, 1u << TD_DPAD | 1u << TD_L1), "r36s: the d-pad's lesson turns round to L1");
 }
 
+static void g350(void)
+{
+	const td_model *m = &td_model_g350;
+	const td_part *up = td_part_of(m, TD_VOLUP), *dn = td_part_of(m, TD_VOLDN);
+	const td_part *pw = td_part_of(m, TD_POWER);
+	const td_part *l1 = td_part_of(m, TD_L1), *l2 = td_part_of(m, TD_L2);
+	const td_part *r2 = td_part_of(m, TD_R2), *r1 = td_part_of(m, TD_R1);
+	int i;
+
+	keys_once(m);
+	ck(m->art == TD_ART_G350 && m->body_w == 81.0f && m->body_h == 128.0f, "g350: its art, its 81 x 128 body");
+	ck(is(m, TD_DPAD, TD_FACE_FRONT, -24.5f, -12.0f, 10.75f), "g350: the d-pad on the left, under the glass");
+	ck(is(m, TD_A, TD_FACE_FRONT, 32.5f, -12.0f, 3.6f) && is(m, TD_B, TD_FACE_FRONT, 24.5f, -20.0f, 3.6f) &&
+	   is(m, TD_X, TD_FACE_FRONT, 24.5f, -4.0f, 3.6f) && is(m, TD_Y, TD_FACE_FRONT, 16.5f, -12.0f, 3.6f),
+	   "g350: A B X Y on the right, A right, B bottom, X top, Y left");
+	ck(is(m, TD_MENU, TD_FACE_FRONT, 0.0f, -20.0f, 3.6f) && is(m, TD_SELECT, TD_FACE_FRONT, -7.5f, -50.0f, 3.6f) &&
+	   is(m, TD_START, TD_FACE_FRONT, 7.5f, -50.0f, 3.6f), "g350: M in the middle, SELECT and START below it");
+	ck(up && dn && up->face == TD_FACE_LEFT && dn->face == TD_FACE_LEFT && up->z > dn->z &&
+	   near(up->z - up->r, dn->z + dn->r), "g350: the volume rocker on the left, VOL+ the top half");
+	ck(pw && pw->face == TD_FACE_RIGHT && pw->z > 30.0f, "g350: POWER on the right side, near the top");
+	ck(!td_part_of(m, TD_F1) && !td_part_of(m, TD_F2), "g350: no brightness keys of its own");
+	for (i = 0; i < m->n_parts; i++)
+		if (m->parts[i].face == TD_FACE_LEFT || m->parts[i].face == TD_FACE_RIGHT)
+			ck(near(m->parts[i].x, -11.0f + 17.0f / 2.0f), "g350: a side key across the thin part's middle");
+	ck(l1 && l2 && r2 && r1 && l1->face == TD_FACE_LEDGE && l2->face == TD_FACE_LEDGE &&
+	   r2->face == TD_FACE_LEDGE && r1->face == TD_FACE_LEDGE, "g350: L1 L2 R2 R1 on the ledge");
+	ck(l1->x < l2->x && l2->x < 0.0f && r2->x > 0.0f && r2->x < r1->x &&
+	   l1->x - l1->r >= -40.5f && r1->x + r1->r <= 40.5f, "g350: L1, L2, R2, R1 from left to right, inside the body");
+	ck(m->flat && m->keep_tour.w > 0 && m->keep_tab.w > 0, "g350: drawn flat, its kept boxes");
+	ck(td_spins(m, 1u << TD_DPAD | 1u << TD_L1), "g350: the d-pad's lesson turns round to L1");
+}
+
 /* td_swing: held on the front, turned round, held on the back, turned
  * back, and again; td_spins only with keys on the back ledge and off it */
 static void spin(void)
@@ -284,6 +316,7 @@ int main(void)
 	brick();
 	smartpro();
 	r36s();
+	g350();
 	spin();
 	if (fails) {
 		printf("model: %d of %d checks failed\n", fails, checks);

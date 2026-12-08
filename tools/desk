@@ -78,10 +78,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DESK = ROOT / 'build-native/desk'
-DEVICES = ('pixel2', 'brick', 'r36s', 'desktop')
+DEVICES = ('pixel2', 'brick', 'r36s', 'g350', 'desktop')
 CLIENT = ('state', 'press', 'release', 'tap', 'latency', 'shot', 'wait-frames', 'stats',
           'zoom', 'frame', 'bar', 'hints', 'help', 'stick', 'quit')
-PANEL = {'pixel2': (640, 480), 'brick': (1024, 768), 'r36s': (640, 480), 'desktop': (1024, 768)}
+PANEL = {'pixel2': (640, 480), 'brick': (1024, 768), 'r36s': (640, 480), 'g350': (640, 480), 'desktop': (1024, 768)}
 CORES = DESK / 'cores'
 # Cores for desk mode, built here for this computer from the source the
 # handheld's own build is from (mk/fetch-vendor.sh names each one's commit):

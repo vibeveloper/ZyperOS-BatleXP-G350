@@ -1186,6 +1186,21 @@ static const slab SLAB_R36S = {
 	.rib_z = -6.0f, .rib_gap = 3.0f, .rib_w = 64.0f, .rib_n = 15,
 };
 
+/* BatleXP G350 (81 x 128 x 22 mm, src/device/g350_model.c) */
+static const slab SLAB_G350 = {
+	.w = 81.0f, .top = 128.0f / 2.0f, .rt = 4.0f, .rb = 7.0f,
+	.front = -11.0f, .thin = -11.0f + 17.0f, .back = 11.0f, .ledge = 10.0f,
+	.glass_w = 77.0f, .glass_h = 56.0f, .glass_x = 0.0f, .glass_z = 32.5f, .glass_r = 2.0f,
+	.screen_w = 70.0f, .screen_h = 52.5f,
+	.arm = 3.75f,
+	.stick_x = 24.5f, .stick_z = -36.5f, .stick_well = 10.5f, .stick_cap = 7.5f, .stick_ring = 2.0f,
+	.vol_w = 3.0f, .power_pill = true,
+	.reset_z = 27.5f, .reset_r = 1.2f,
+	.key_low = 6.0f, .key_press = 1.2f, .key_out = 2.5f,
+	.panel_w = 60.0f, .panel_h = 28.0f, .panel_z = 42.0f,
+	.rib_z = -8.0f, .rib_gap = 3.0f, .rib_w = 64.0f, .rib_n = 14,
+};
+
 /* The slab being drawn (slab_draw) */
 static const slab *g_slab = &SLAB_BRICK;
 
@@ -2249,8 +2264,9 @@ static void draw_view(SDL_Renderer *r, view *vp)
 
 	if (!v.m) return;
 	v.r = r;
-	if (v.m->art == TD_ART_BRICK || v.m->art == TD_ART_R36S) {
-		slab_draw(&v, v.m->art == TD_ART_R36S ? &SLAB_R36S : &SLAB_BRICK);
+	if (v.m->art == TD_ART_BRICK || v.m->art == TD_ART_R36S || v.m->art == TD_ART_G350) {
+		slab_draw(&v, v.m->art == TD_ART_G350 ? &SLAB_G350 :
+		              v.m->art == TD_ART_R36S ? &SLAB_R36S : &SLAB_BRICK);
 		flush(r);
 		return;
 	}
