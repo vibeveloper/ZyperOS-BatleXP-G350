@@ -9,15 +9,13 @@
  * M is the launcher's MENU, a circular button with "M" printed on the cap:
  * seen when let go (as on the Pixel 2 and R36S), and brightness is M with a
  * volume key. SELECT and START are pill buttons with their words printed
- * below them. Its status LED on gpio2 PB5 (green/orange, beside the hardware
- * charging LED) shows the parts a single bi-color light can say; one light
- * cannot flash four battery levels, so L2 and R2 are plain keys. Its left
- * stick moves as the d-pad does on the launcher's screens, its right stick
- * does nothing there, and in a game Diatom gives the core both sticks, both
- * clicks, and the rumble motor. */
+ * below them. The G350 has no side LEDs (only a top power/charging status
+ * indicator), so MENU hides Side Lights (side_lights = 0) and L2 and R2 are
+ * plain keys. Its left stick moves as the d-pad does on the launcher's
+ * screens, its right stick does nothing there, and in a game Diatom gives the
+ * core both sticks, both clicks, and the rumble motor. */
 #include "profile.h"
 #include "g350_input.h"
-#include "../sidelights.h"   /* LP_BAR ... */
 
 /* Its core options (src/device/g350_coreopts.c), linked in its build alone */
 extern const dev_default dev_coreopts_g350[];
@@ -108,9 +106,8 @@ const device_profile device_profile_g350 = {
 	/* PX30 VOP-B gamma LUT added in board/g350/dts, as on Pixel 2 and R36S
 	 * (untried on hardware) */
 	.screen_colors = true,
-	/* One GPIO-driven green status LED (gpio2 PB5, verified 2026-12-07;
-	 * separate orange charging LED is hardware-driven by the charger IC) */
-	.side_lights = (1u << LP_BAR) | (1u << LP_LOW) | (1u << LP_DONE) | (1u << LP_CHEER),
+	/* No side LEDs on the G350: hide MENU > Side Lights */
+	.side_lights = 0,
 	/* No built-in radio; single USB-C port is held in ROLE=device */
 	.wifi = DEV_WIFI_NONE,
 	.thermal_zones = g350_zones,

@@ -50,20 +50,21 @@
  */
 
 /*
- * Status LED: single GPIO bi-color LED on gpio2 PB5 (stock bat_low_gpio and
- * arkos4clone leds-arkos4clone), green when low and orange/red when high.
- * Disable r3xs.dtsi's unused blue heartbeat LED on gpio0 PC1.
+ * Power LED: green LED on gpio2 PB5 (active low — driven low keeps it solid
+ * green while powered on; verified on real BatleXP G350 hardware 2026-12-07).
+ * The separate orange LED is hardware-wired to the charger IC. Disable
+ * r3xs.dtsi's unused blue heartbeat LED on gpio0 PC1.
  */
 &blue_led {
 	status = "disabled";
 };
 
 &leds {
-	red_green_led: led-1 {
-		color = <LED_COLOR_ID_RED>;
-		function = LED_FUNCTION_STATUS;
-		gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_HIGH>;
-		default-state = "off";
+	power_led: led-1 {
+		color = <LED_COLOR_ID_GREEN>;
+		function = LED_FUNCTION_POWER;
+		gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_LOW>;
+		default-state = "on";
 	};
 };
 

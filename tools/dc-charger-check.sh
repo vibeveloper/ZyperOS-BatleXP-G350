@@ -99,9 +99,12 @@ grep -q "^#define RK_DC_ONLINE[[:space:]]*\"$ONLINE\"" src/device/g350.c &&
 grep -qx "ONLINE=$ONLINE" $G/rootfs-overlay/etc/default/lastoff &&
 	ok "the G350's lastoff reads dc-charger ($G/rootfs-overlay/etc/default/lastoff)" ||
 	bad "board/g350's etc/default/lastoff does not say ONLINE=$ONLINE"
-grep -qx "CHARGER=$ONLINE" $G/rootfs-overlay/etc/default/gauge &&
-	ok "the G350's gauge reads dc-charger ($G/rootfs-overlay/etc/default/gauge)" ||
-	bad "board/g350's etc/default/gauge does not say CHARGER=$ONLINE"
+grep -q "^#define DEV_VBUS_IN[[:space:]]*\"$ONLINE\"" $G/usbdrive.h &&
+	ok "the G350's usbdrive reads dc-charger ($G/usbdrive.h)" ||
+	bad "board/g350/usbdrive.h does not set DEV_VBUS_IN to \"$ONLINE\""
+[ ! -e "$G/rootfs-overlay/etc/default/gauge" ] &&
+	ok "the G350 ships no etc/default/gauge (no side lights; gauge parks idle)" ||
+	bad "board/g350 ships etc/default/gauge even though g350_profile.c sets side_lights = 0"
 grep -q '^	\.no_charge_limit = true,' src/device/r36s_profile.c &&
 	ok "the R36S's profile offers no Charge Limit (no_charge_limit)" ||
 	bad "src/device/r36s_profile.c does not set .no_charge_limit = true"

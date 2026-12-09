@@ -1,8 +1,0 @@
-# plastron's gauge on the BatleXP G350 (package/gauge): RK817 battery
-# readings, MENU > Side Lights setting in .userdata/g350, its single
-# GPIO-driven green status LED (gpio2 PB5, red:status in board/g350/dts), and
-# charger presence via dc-charger (gpio0 PB3, proven on hardware 2026-12-07
-# because rk817-charger/online stays 0 while charging through the external IC).
-MODE=/mnt/SDCARD/.userdata/g350/side-lights
-ONE_LIGHT=/sys/class/leds/red:status/brightness
-CHARGER=/sys/class/power_supply/dc-charger/online
