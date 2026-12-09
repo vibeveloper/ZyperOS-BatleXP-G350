@@ -14,8 +14,8 @@
  * - charging read from dc-charger (gpio0 PB3, RK_DC_ONLINE): proven on
  *   hardware 2026-12-07 that the single USB-C port feeds an external charger
  *   IC (dc-charger/online=1 while rk817-charger/online=0 and in=0 V);
- * - its levels (RK_LEVELS_H, src/device/g350_levels.h): starting at the Pixel
- *   2's RK817 SPK/HP windows and backlight ladder;
+ * - its levels (RK_LEVELS_H, src/device/g350_levels.h): SPK 0..97, HP 7..188
+ *   (HP_ATT_TOP tuned by ear on hardware) and backlight ladder;
  * - single top USB-C port held in device mode (ROLE=device, u2phy_otg
  *   disabled because ID is grounded on the PCB) with peer detection from the
  *   gadget controller state (plat_usb_port -> usbport_udc_peer), because

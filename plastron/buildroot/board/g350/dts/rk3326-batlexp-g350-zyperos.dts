@@ -2,10 +2,10 @@
 /*
  * ZyperOS's BatleXP G350 device tree: ROCKNIX's (rk3326-batlexp-g350.dts,
  * unchanged beside it) with ZyperOS's boot-card order (mmc0 = TF1 sdmmc),
- * stock G350 battery curve, active-low headphone jack detection, VOP gamma
+ * stock G350 battery curve, active-high headphone jack detection, VOP gamma
  * LUT, hardware watchdog, 90-phase SDR104 tuning, clean 1 kHz PWM0 rumble
  * motor (with boot-time GPIO hog so it does not buzz before joypad probe),
- * single-port USB-C OTG/extcon wiring, stock dc_det_gpio monitor, status
+ * single-port USB-C device mode, stock dc_det_gpio monitor, green power
  * LED on gpio2 PB5, and 328/528/666 MHz DDR scaling.
  */
 #include "rk3326-batlexp-g350.dts"

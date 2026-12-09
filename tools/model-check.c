@@ -225,23 +225,26 @@ static void g350(void)
 
 	keys_once(m);
 	ck(m->art == TD_ART_G350 && m->body_w == 81.0f && m->body_h == 128.0f, "g350: its art, its 81 x 128 body");
-	ck(is(m, TD_DPAD, TD_FACE_FRONT, -24.5f, -12.0f, 10.75f), "g350: the d-pad on the left, under the glass");
-	ck(is(m, TD_A, TD_FACE_FRONT, 32.5f, -12.0f, 3.6f) && is(m, TD_B, TD_FACE_FRONT, 24.5f, -20.0f, 3.6f) &&
-	   is(m, TD_X, TD_FACE_FRONT, 24.5f, -4.0f, 3.6f) && is(m, TD_Y, TD_FACE_FRONT, 16.5f, -12.0f, 3.6f),
+	ck(is(m, TD_DPAD, TD_FACE_FRONT, -22.7f, -16.9f, 11.4f), "g350: the d-pad on the left, under the glass");
+	ck(is(m, TD_A, TD_FACE_FRONT, 31.2f, -17.0f, 4.0f) && is(m, TD_B, TD_FACE_FRONT, 23.0f, -25.2f, 4.0f) &&
+	   is(m, TD_X, TD_FACE_FRONT, 23.0f, -8.8f, 4.0f) && is(m, TD_Y, TD_FACE_FRONT, 14.8f, -17.0f, 4.0f),
 	   "g350: A B X Y on the right, A right, B bottom, X top, Y left");
-	ck(is(m, TD_MENU, TD_FACE_FRONT, 0.0f, -20.0f, 3.6f) && is(m, TD_SELECT, TD_FACE_FRONT, -7.5f, -50.0f, 3.6f) &&
-	   is(m, TD_START, TD_FACE_FRONT, 7.5f, -50.0f, 3.6f), "g350: M in the middle, SELECT and START below it");
+	ck(is(m, TD_MENU, TD_FACE_FRONT, 0.0f, -8.8f, 2.75f) && is(m, TD_SELECT, TD_FACE_FRONT, -6.8f, -29.9f, 4.1f) &&
+	   is(m, TD_START, TD_FACE_FRONT, 6.8f, -29.9f, 4.1f), "g350: M level with X, SELECT and START angled below");
+	ck(is(m, TD_L3, TD_FACE_FRONT, -21.6f, -44.8f, 7.7f) && is(m, TD_R3, TD_FACE_FRONT, 21.6f, -44.8f, 7.7f),
+	   "g350: the sticks under the d-pad and A B X Y");
 	ck(up && dn && up->face == TD_FACE_LEFT && dn->face == TD_FACE_LEFT && up->z > dn->z &&
 	   near(up->z - up->r, dn->z + dn->r), "g350: the volume rocker on the left, VOL+ the top half");
-	ck(pw && pw->face == TD_FACE_RIGHT && pw->z > 30.0f, "g350: POWER on the right side, near the top");
+	ck(pw && pw->face == TD_FACE_RIGHT && pw->z > 45.0f, "g350: POWER on the right side, near the top");
 	ck(!td_part_of(m, TD_F1) && !td_part_of(m, TD_F2), "g350: no brightness keys of its own");
 	for (i = 0; i < m->n_parts; i++)
 		if (m->parts[i].face == TD_FACE_LEFT || m->parts[i].face == TD_FACE_RIGHT)
-			ck(near(m->parts[i].x, -11.0f + 17.0f / 2.0f), "g350: a side key across the thin part's middle");
+			ck(near(m->parts[i].x, -11.0f + 14.5f / 2.0f), "g350: a side key across the thin part's middle");
 	ck(l1 && l2 && r2 && r1 && l1->face == TD_FACE_LEDGE && l2->face == TD_FACE_LEDGE &&
 	   r2->face == TD_FACE_LEDGE && r1->face == TD_FACE_LEDGE, "g350: L1 L2 R2 R1 on the ledge");
 	ck(l1->x < l2->x && l2->x < 0.0f && r2->x > 0.0f && r2->x < r1->x &&
 	   l1->x - l1->r >= -40.5f && r1->x + r1->r <= 40.5f, "g350: L1, L2, R2, R1 from left to right, inside the body");
+	ck(m->lean_centre > 6.8f + 4.1f - 0.01f && m->lean_centre < 14.8f, "g350: M, SELECT and START the middle, Y not");
 	ck(m->flat && m->keep_tour.w > 0 && m->keep_tab.w > 0, "g350: drawn flat, its kept boxes");
 	ck(td_spins(m, 1u << TD_DPAD | 1u << TD_L1), "g350: the d-pad's lesson turns round to L1");
 }

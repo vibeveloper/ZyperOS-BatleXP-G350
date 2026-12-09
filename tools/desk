@@ -3,7 +3,7 @@
 """desk: ZyperOS's launcher in a window, as a handheld, for working on the UI
 without one (docs/building.md, "Work on the UI without a device").
 
-    tools/desk [run] [--device pixel2|brick|r36s] [--zoom N] [--fresh] [--roms DIR]
+    tools/desk [run] [--device pixel2|brick|r36s|g350] [--zoom N] [--fresh] [--roms DIR]
                      [--tour] [--lang CODE] [--no-frame] [--hz N] [--no-build]
 
 builds the host launcher (make native), makes a sample card once in
