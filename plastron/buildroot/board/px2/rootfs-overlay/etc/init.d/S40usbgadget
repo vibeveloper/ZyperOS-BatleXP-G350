@@ -46,7 +46,9 @@ start)
 	# Not where the board's usbrole defaults hold the port a host for good
 	# (ROLE=host): the role is usbrole's there, and File Transfer asks it
 	# for a device.
-	if ! grep -qx 'ROLE=host' /etc/default/usbrole 2>/dev/null; then
+	host_default=0
+	grep -qx 'ROLE=host' /etc/default/usbrole 2>/dev/null && host_default=1
+	if [ "$host_default" = 0 ]; then
 		for role in /sys/class/usb_role/*/role; do
 			[ -w "$role" ] && echo device > "$role"
 		done
@@ -111,8 +113,13 @@ start)
 	# card's .userdata/<device>/developer, which ZyperOS keeps, says "0". A
 	# release image binds nothing here, whatever a development image left on
 	# the card. This runs after datapart has mounted the card.
+	# Skip boot-time UDC bind on ROLE=host boards: the controller starts in
+	# host mode (controlled by usbrole), and binding while in host mode
+	# races ZyperOS's usblink_port_start() and triggers dwc2 host-mode
+	# ep_disable / Mode Mismatch errors. On ROLE=host boards the gadget is
+	# bound only while File Transfer / Flash Drive holds /run/usbrole/device.
 	dev=0
-	if [ -e /etc/init.d/S50dropbear ]; then
+	if [ "$host_default" = 0 ] && [ -e /etc/init.d/S50dropbear ]; then
 		dev=1
 		v=
 		[ -r "/mnt/SDCARD/.userdata/$USERDATA/developer" ] &&

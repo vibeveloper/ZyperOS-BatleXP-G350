@@ -43,8 +43,10 @@
  * why). Nothing is asked about then, and the rest below works as ever. A
  * port that is a host for good yields to the launcher while it holds the
  * port for a computer (DEVICE_FILE, its process id: the launcher's
- * src/usbport.h), and stays a device after while a computer's session is
- * on the cable (rule.c, ur_fixed_want).
+ * src/usbport.h), yields while incoming power is present when the board sets
+ * VBUS_YIELD=1 (with SUPPLY= naming an external charger supply that reads 0
+ * while the port sources its own 5 V), and stays a device after a hold while
+ * a computer's session is on the cable (rule.c, ur_fixed_vbus_want).
  *
  * And a ZyperOS handheld fed by another one's port (rule.h, ur_fed_*): where
  * the board's DEFAULTS name its gadget (FED_GADGET) and the cap (FED_INPUT_UA),
@@ -123,6 +125,7 @@ static char role_file[320];    /* the role switch */
 #define MODE_FILE  RUN_DIR "/mode"
 static int run_ok;             /* RUN_DIR is root's own directory */
 static const char *fixed_role; /* "host" or "device" for good, or NULL */
+static int vbus_yield;         /* VBUS_YIELD=1: ROLE=host yields to device while SUPPLY is online */
 #define DEFAULTS   "/etc/default/usbrole"
 /* Power coming in from the other end: a computer or a charger. The supply is
  * the board's (SUPPLY= in DEFAULTS, the AXP2202's "axp2202-usb" on the TrimUI
@@ -258,7 +261,8 @@ static unsigned now_ms(void)
 }
 
 /* A computer on the bus as a USB device: a Mac whose port took the device
- * side, "Product: Mac" by Apple (2026-11-10). Only there while host. */
+ * side ("Product: Mac", "MacBook Pro", "MacBook Air", "iMac", etc. by Apple,
+ * 05ac; ur_is_computer). Only there while host. */
 static int computer_on_bus(void)
 {
 	DIR *d = opendir("/sys/bus/usb/devices");
@@ -273,10 +277,10 @@ static int computer_on_bus(void)
 		if (e->d_name[0] == '.' || !strncmp(e->d_name, "usb", 3) || strchr(e->d_name, ':'))
 			continue;
 		snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/idVendor", e->d_name);
-		if (read_line(path, v, sizeof v) < 0 || strcmp(v, "05ac"))
+		if (read_line(path, v, sizeof v) < 0)
 			continue;
 		snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/product", e->d_name);
-		found = read_line(path, p, sizeof p) == 0 && !strcmp(p, "Mac");
+		found = read_line(path, p, sizeof p) == 0 && ur_is_computer(v, p);
 	}
 	closedir(d);
 	return found;
@@ -978,8 +982,15 @@ static unsigned follow_pin(void)
 
 		in = (ur_sense){ 0 };
 		udc_state(udc, sizeof udc);
-		want = ur_fixed_want(fixed_role, device_asked(), role, udc, &why);
-		write_state(&in, want);
+		if (vbus_yield) {
+			in.vbus = read_line(vbus_in, vbus, sizeof vbus) < 0 ? -1 : !strcmp(vbus, "1");
+			want = ur_fixed_vbus_want(fixed_role, device_asked(), in.vbus, role, udc, &why);
+		} else {
+			want = ur_fixed_want(fixed_role, device_asked(), role, udc, &why);
+		}
+		/* /run/usbrole/state only carries "host" or "device" (src/usbpower.c):
+		 * "none" is a transient device-side B-session drop, not host mode */
+		write_state(&in, strcmp(want, "host") ? "device" : "host");
 		if (strcmp(role, want) && (fd = open(role_file, O_WRONLY | O_CLOEXEC)) >= 0) {
 			/* to device, the controller's driver turns its vbus-supply (the
 			 * port's 5 V) off before the device role, its own order
@@ -1196,10 +1207,11 @@ static void load_present_sdio(void)
 int main(void)
 {
 	struct sockaddr_nl addr = { .nl_family = AF_NETLINK, .nl_groups = 1 };
-	char msg[4096], supply[64], pin[16];
+	char msg[4096], supply[64], pin[16], yield[16];
 	int sock;
 
 	fixed_role = read_fixed();
+	vbus_yield = ur_default(defaults, "VBUS_YIELD", yield, sizeof yield) && !strcmp(yield, "1");
 	if (!ur_default(defaults, "SUPPLY", supply, sizeof supply) || strchr(supply, '/'))
 		snprintf(supply, sizeof supply, "%s", SUPPLY_DEFAULT);
 	snprintf(vbus_in, sizeof vbus_in, "/sys/class/power_supply/%s/online", supply);

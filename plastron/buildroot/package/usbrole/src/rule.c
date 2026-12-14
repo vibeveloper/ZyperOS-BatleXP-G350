@@ -230,8 +230,8 @@ static int udc_session(const char *state)
 	                 !strncmp(state, "default", 7));
 }
 
-const char *ur_fixed_want(const char *fixed, int asked, const char *role_now,
-                          const char *udc_state, const char **why)
+static const char *fixed_want(const char *fixed, int asked, int vbus_sensed, int vbus,
+                              const char *role_now, const char *udc_state, const char **why)
 {
 	const char *w;
 	const char *want;
@@ -239,9 +239,20 @@ const char *ur_fixed_want(const char *fixed, int asked, const char *role_now,
 	if (!fixed || strcmp(fixed, "host")) {
 		want = "device";
 		w = "a device for good";
+	} else if (vbus_sensed && vbus == 0 && role_now &&
+	           (!strncmp(role_now, "device", 6) || !strncmp(role_now, "none", 4)) &&
+	           udc_session(udc_state)) {
+		want = "none";
+		w = "cable unplugged with a session on the gadget: dropping B-session";
 	} else if (asked) {
 		want = "device";
 		w = "the launcher holds the port for a computer";
+	} else if (vbus_sensed && vbus > 0) {
+		want = "device";
+		w = "power coming in on the port: a device until it goes";
+	} else if (vbus_sensed && vbus < 0) {
+		want = "device";
+		w = "power reading failed: a device until it can be read";
 	} else if (role_now && !strncmp(role_now, "device", 6) && udc_session(udc_state)) {
 		want = "device";
 		w = "let go, and a computer's session still on the cable: a device until it ends";
@@ -251,6 +262,37 @@ const char *ur_fixed_want(const char *fixed, int asked, const char *role_now,
 	}
 	if (why) *why = w;
 	return want;
+}
+
+const char *ur_fixed_vbus_want(const char *fixed, int asked, int vbus, const char *role_now,
+                               const char *udc_state, const char **why)
+{
+	return fixed_want(fixed, asked, 1, vbus, role_now, udc_state, why);
+}
+
+const char *ur_fixed_want(const char *fixed, int asked, const char *role_now,
+                          const char *udc_state, const char **why)
+{
+	return fixed_want(fixed, asked, 0, 0, role_now, udc_state, why);
+}
+
+static size_t trim_len(const char *s)
+{
+	size_t n = s ? strlen(s) : 0;
+
+	while (n && (s[n - 1] == '\n' || s[n - 1] == '\r' || s[n - 1] == ' ' || s[n - 1] == '\t'))
+		n--;
+	return n;
+}
+
+int ur_is_computer(const char *vendor, const char *product)
+{
+	size_t vn = trim_len(vendor), pn = trim_len(product);
+
+	if (vn != 4 || strncmp(vendor, "05ac", 4))
+		return 0;
+	return (pn >= 3 && !strncmp(product, "Mac", 3)) ||
+	       (pn >= 4 && !strncmp(product, "iMac", 4));
 }
 
 long ur_request_pid(const char *text)

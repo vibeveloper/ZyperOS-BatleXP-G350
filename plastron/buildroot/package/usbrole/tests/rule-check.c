@@ -417,6 +417,29 @@ static void fixed_and_facts(void)
 		CHECK(ur_default(text, "FACTS_PX30_USB2PHY", out, sizeof out) && !strcmp(out, "0xff2c0000"),
 		      "the R36S's facts name its USB2 PHY's GRF: '%s'", out);
 	}
+	/* The BatleXP G350's own: a host by default on its single USB-C port,
+	 * yielding to device whenever external power comes in on dc-charger */
+	f = fopen("plastron/buildroot/board/g350/rootfs-overlay/etc/default/usbrole", "r");
+	CHECK(f != NULL, "the G350's /etc/default/usbrole is there");
+	if (f) {
+		got = fread(text, 1, sizeof text - 1, f);
+		fclose(f);
+		text[got] = '\0';
+		CHECK(ur_fixed_role(text) && !strcmp(ur_fixed_role(text), "host"), "the G350's port is ROLE=host");
+		CHECK(got < sizeof text - 1, "the G350's file fits usbrole's room for it");
+		CHECK(ur_default(text, "SUPPLY", out, sizeof out) && !strcmp(out, "dc-charger"),
+		      "the G350's SUPPLY is dc-charger: '%s'", out);
+		CHECK(ur_default(text, "VBUS_YIELD", out, sizeof out) && !strcmp(out, "1"),
+		      "the G350's VBUS_YIELD is 1: '%s'", out);
+		CHECK(ur_default(text, "FACTS_REGULATORS", out, sizeof out) && !strcmp(out, "usb_midu otg_switch LDO_REG9"),
+		      "the G350's facts name its port's regulators: '%s'", out);
+		CHECK(ur_default(text, "FACTS_PX30_USB2PHY", out, sizeof out) && !strcmp(out, "0xff2c0000"),
+		      "the G350's facts name its USB2 PHY's GRF: '%s'", out);
+		CHECK(ur_default(text, "FACTS_DWC2", out, sizeof out) && !strcmp(out, "0xff300000"),
+		      "the G350's facts name its DWC2 controller: '%s'", out);
+		CHECK(!ur_default(text, "FED_GADGET", out, sizeof out) && !ur_default(text, "FED_INPUT_UA", out, sizeof out),
+		      "the G350's usbrole defaults name a fed gadget or cap");
+	}
 	ur_uevent_line("POWER_SUPPLY_NAME=rk817-charger\nPOWER_SUPPLY_TYPE=USB\nPOWER_SUPPLY_ONLINE=1\n"
 	               "POWER_SUPPLY_VOLTAGE_NOW=5012000\nPOWER_SUPPLY_USB_TYPE=[SDP] DCP\n", out, sizeof out);
 	CHECK(!strcmp(out, "NAME=rk817-charger TYPE=USB ONLINE=1 USB_TYPE=[SDP] DCP"),
@@ -544,6 +567,56 @@ static void host_for_good(void)
 	CHECK(!strcmp(ur_fixed_want("device", 0, "device", "not attached", NULL), "device") &&
 	      !strcmp(ur_fixed_want("device", 1, "host", "configured", NULL), "device"),
 	      "ROLE=device moved");
+	/* VBUS_YIELD=1 (ur_fixed_vbus_want): a single-port ROLE=host board yields
+	 * to device while incoming external power is present or unreadable, and
+	 * returns to host once power is gone and no session remains */
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, 0, "none", "not attached", &why), "host") && why,
+	      "vbus_yield: boot unplugged not host");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, 1, "none", "not attached", &why), "device") &&
+	      strstr(why, "power coming in"), "vbus_yield: boot with charger/PC went host");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, 1, "host", "not attached", &why), "device") &&
+	      strstr(why, "power coming in"), "vbus_yield: charger plugged in while host did not yield");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, -1, "host", "not attached", &why), "device") &&
+	      strstr(why, "failed"), "vbus_yield: unreadable power went host");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, 1, "device", "not attached", NULL), "device"),
+	      "vbus_yield: File Transfer closed with cable still plugged in went host");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, 0, "device", "not attached", NULL), "host"),
+	      "vbus_yield: cable unplugged did not return to host");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 1, 0, "host", "not attached", &why), "device") &&
+	      strstr(why, "launcher"), "vbus_yield: File Transfer hold while unplugged did not make device");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 1, 1, "device", "configured", NULL), "device"),
+	      "vbus_yield: File Transfer held with cable in left device");
+	/* Cable unplugged while held (or after let-go) with a stale session on
+	 * dwc2: drop B-session ("none") so dwc2 resets out of High-Speed mode to
+	 * "not attached", then return to "device" (if held) or "host" (if not) */
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 1, 0, "device", "configured", &why), "none") &&
+	      strstr(why, "B-session"), "vbus_yield: unplug while held with session did not drop B-session");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 1, 0, "none", "configured", NULL), "none"),
+	      "vbus_yield: returned to device before controller finished dropping session");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 1, 0, "none", "not attached", NULL), "device"),
+	      "vbus_yield: did not return to device once session cleared while held");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, 0, "device", "configured", NULL), "none"),
+	      "vbus_yield: unplug with stale session and no hold did not drop B-session");
+	CHECK(!strcmp(ur_fixed_vbus_want("host", 0, 0, "none", "not attached", NULL), "host"),
+	      "vbus_yield: did not return to host once session cleared with no hold");
+	CHECK(!strcmp(ur_fixed_vbus_want("device", 0, 0, "device", "not attached", NULL), "device"),
+	      "vbus_yield: ROLE=device moved with vbus 0");
+	/* Apple Macs on the host bus (ur_is_computer): match every Mac model,
+	 * never an iPhone/iPad or Apple USB-C audio/video adapter */
+	CHECK(ur_is_computer("05ac", "Mac"), "Mac not seen as computer");
+	CHECK(ur_is_computer("05ac\n", "MacBook Pro\n"), "MacBook Pro not seen as computer");
+	CHECK(ur_is_computer("05ac", "MacBook Air"), "MacBook Air not seen as computer");
+	CHECK(ur_is_computer("05ac", "Mac mini"), "Mac mini not seen as computer");
+	CHECK(ur_is_computer("05ac", "Mac Studio"), "Mac Studio not seen as computer");
+	CHECK(ur_is_computer("05ac", "Mac Pro"), "Mac Pro not seen as computer");
+	CHECK(ur_is_computer("05ac", "iMac"), "iMac not seen as computer");
+	CHECK(!ur_is_computer("05ac", "iPhone"), "iPhone taken for a computer");
+	CHECK(!ur_is_computer("05ac", "iPad"), "iPad taken for a computer");
+	CHECK(!ur_is_computer("05ac", "USB-C to 3.5mm Headphone Jack Adapter"),
+	      "Apple USB-C DAC taken for a computer");
+	CHECK(!ur_is_computer("0bda", "MacBook Pro"), "non-Apple vendor taken for a Mac");
+	CHECK(!ur_is_computer("05ac", "") && !ur_is_computer("05ac", NULL) && !ur_is_computer(NULL, "Mac"),
+	      "empty/NULL taken for a computer");
 	/* the request's text: the process id, or none */
 	CHECK(ur_request_pid("145\n") == 145 && ur_request_pid("145") == 145, "a process id not read");
 	CHECK(!ur_request_pid("") && !ur_request_pid("abc") && !ur_request_pid("-3\n") &&

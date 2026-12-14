@@ -15,6 +15,7 @@
  * screens, its right stick does nothing there, and in a game Diatom gives the
  * core both sticks, both clicks, and the rumble motor. */
 #include "profile.h"
+#include "../i18n_ids.h"   /* S_XFER_CABLE_A_TO_C */
 #include "g350_input.h"
 #include "g350_gpio.h"
 
@@ -90,14 +91,16 @@ const device_profile device_profile_g350 = {
 	/* rocknix-singleadc-joypad with per-direction stick gains in sysfs
 	 * (calibrated across all 8 directions on hardware 2026-12-07) */
 	.stick_gains = true,
-	/* Untried on a G350 and the single top USB-C port is held in ROLE=device
-	 * (PHY ID pin grounded on PCB, proven 2026-12-07), so no USB host mode
-	 * for a Wi-Fi adapter or host-side Link Cable yet */
-	.player2 = false,
-	.link_wifi = false,
-	.link_cable = false,
-	/* Single top USB-C port shared for charging and computer connection
-	 * (answers zyperos.local over the cable, src/shelf_draw.c) */
+	/* NES Player 2 and the Game Boy Link Cable, as on the R36S: over a USB
+	 * Wi-Fi adapter (or a computer / other ZyperOS handheld on the top
+	 * USB-C port, held in device mode when needed via src/usbport.h).
+	 * Untried on a G350 yet */
+	.player2 = true,
+	.link_wifi = true,
+	.link_cable = true,
+	/* Single top USB-C port shared for charging, USB host accessories, and
+	 * computer connection (answers zyperos.local over the cable,
+	 * src/shelf_draw.c) */
 	.usb_shared_port = true,
 	/* Two card slots: TF1/INT (sdmmc, mmc0, the system card) and TF2/EXT
 	 * (sdio, mmc1), each with its own card-detect pin (TF2's gpio3 PB6, the
@@ -108,6 +111,21 @@ const device_profile device_profile_g350 = {
 	 * (board/g350's /etc/default/cardslot) */
 	.card_slots = 2,
 	.slot2_name = "TF2",
+	/* USB host by default on its single top USB-C port (board/g350's
+	 * etc/default/usbrole: ROLE=host with SUPPLY=dc-charger and
+	 * VBUS_YIELD=1), matching stock, ROCKNIX, PAN4ELEC, and ArkOS: a USB
+	 * Wi-Fi adapter works on a plain USB-C to USB-A adapter with no
+	 * question and no setting (RTL8821CU 0bda:c820 and RTL8723DU 0bda:d723
+	 * proven on real hardware 2026-12-13), while VBUS_YIELD=1 yields to
+	 * device whenever external power is present on dc-charger/online (and
+	 * drops usb_midu via the otg_switch parent chain). File Transfer and
+	 * Flash Drive hold the port via /run/usbrole/device, read a computer
+	 * from the gadget controller state (udc_peer), and hint at a USB-A to
+	 * USB-C cable (proven 2026-12-14: powered-on G350 presents an
+	 * autonomous DRP on CC that races ~50/50 against a DRP computer on a
+	 * C-to-C cable, whereas a fixed-source USB-A to USB-C cable connects
+	 * 100% of the time in both 180-degree orientations). */
+	.usb_port = { .host_default = true, .udc_peer = true, .cable_hint = S_XFER_CABLE_A_TO_C },
 	/* No Charge Limit: proven on real hardware (2026-12-07) that charging
 	 * goes through an external charger IC (dc-charger/online=1 while
 	 * rk817-charger/online=0 and in=0 V), so RK817's charge-control
@@ -118,8 +136,9 @@ const device_profile device_profile_g350 = {
 	.screen_colors = true,
 	/* No side LEDs on the G350: hide MENU > Side Lights */
 	.side_lights = 0,
-	/* No built-in radio; single USB-C port is held in ROLE=device */
-	.wifi = DEV_WIFI_NONE,
+	/* No built-in radio; takes a USB Wi-Fi adapter on the top USB-C port
+	 * (as on the Pixel 2 and R36S) */
+	.wifi = DEV_WIFI_ADAPTER,
 	.thermal_zones = g350_zones,
 	/* None until a real G350's battery cutoff is measured under load */
 	.batt_empty_mv = 0,

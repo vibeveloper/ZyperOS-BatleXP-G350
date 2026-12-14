@@ -218,6 +218,40 @@ usb_peer usbport_udc_peer(void)
 	return peer;
 }
 
+/* Read a one-line sysfs attribute and strip trailing whitespace/newlines */
+static bool read_attr(const char *path, char *out, size_t n)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	ssize_t k;
+
+	if (fd < 0) return false;
+	k = read(fd, out, n - 1);
+	close(fd);
+	if (k <= 0) return false;
+	while (k > 0 && (out[k - 1] == '\n' || out[k - 1] == '\r' ||
+	                 out[k - 1] == ' ' || out[k - 1] == '\t'))
+		k--;
+	out[k] = '\0';
+	return k > 0;
+}
+
+/* A Mac whose USB-C port resolved to UFP (05ac, "Mac" / "MacBook Pro" / "iMac"
+ * etc.) is a computer waiting for USB File Transfer, not a USB accessory
+ * occupying the port; never hide USB File Transfer because of it. */
+static bool is_computer_dev(const char *bus, const char *name)
+{
+	char path[400], v[32], p[64];
+	size_t n;
+
+	snprintf(path, sizeof path, "%s/%s/idVendor", bus, name);
+	if (!read_attr(path, v, sizeof v) || strcmp(v, "05ac")) return false;
+	snprintf(path, sizeof path, "%s/%s/product", bus, name);
+	if (!read_attr(path, p, sizeof p)) return false;
+	n = strlen(p);
+	return (n >= 3 && !strncmp(p, "Mac", 3)) ||
+	       (n >= 4 && !strncmp(p, "iMac", 4));
+}
+
 bool usbport_free(void)
 {
 	DIR *d = opendir(g_bus);
@@ -228,6 +262,8 @@ bool usbport_free(void)
 	while (free && (e = readdir(d))) {
 		/* "usb1" is a root hub, "1-0:1.0" an interface; "1-1" a device */
 		if (e->d_name[0] == '.' || !strncmp(e->d_name, "usb", 3) || strchr(e->d_name, ':'))
+			continue;
+		if (is_computer_dev(g_bus, e->d_name))
 			continue;
 		free = false;
 	}

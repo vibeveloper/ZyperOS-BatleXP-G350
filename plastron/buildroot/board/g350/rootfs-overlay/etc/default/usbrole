@@ -1,9 +1,33 @@
-# The BatleXP G350's single top USB-C port: proven on real hardware
-# (2026-12-07) that u2phy_otg permanently reads USB-HOST=1 with no cable
-# plugged in (ID grounded on PCB, matching stock rk3326-batlexp-linux.dtb,
-# which disables u2phy_otg), and charging feeds an external charger IC
-# (dc-charger/online=1, rk817-charger/online=0, in=0 V). Hold the port in
-# device mode so charging and PC USB gadget connections work safely; no
-# FED_GADGET or FED_INPUT_UA because u2phy_otg is disabled and RK817's input
-# is unpowered.
-ROLE=device
+# The BatleXP G350's single top USB-C port: a USB host by default, as stock
+# rk3326-batlexp-linux.dtb, ROCKNIX, PAN4ELEC, and ArkOS have it, so a USB
+# Wi-Fi adapter works on a plain USB-C to USB-A adapter with no question and
+# no setting. Proven on real BatleXP G350 hardware (2026-12-07 & 2026-12-13):
+# - u2phy_otg permanently reads ID grounded (A) with no cable plugged in, so
+#   u2phy_otg stays disabled (matching stock DTB);
+# - in host mode, dwc2 enables otg_switch (supplied by usb_midu at 5.00 V),
+#   delivering 4.991 V to the port (RTL8821CU 0bda:c820 and RTL8723DU
+#   0bda:d723 verified at 480 Mbps High-Speed);
+# - external power on the port is reported by dc-charger/online (gpio0 PB3 =
+#   1 when a charger or computer is plugged in, 0 continuously while
+#   otg_switch drives 4.991 V out to 500 mA dongles).
+#
+# VBUS_YIELD=1 with SUPPLY=dc-charger keeps the single port in device mode
+# whenever external power is coming in (at boot on a charger/PC, or after
+# File Transfer closes while the cable is still plugged in), drops B-session
+# via USB_ROLE_NONE ("none") when the cable is unplugged with an active
+# gadget session so dwc2 resets cleanly out of High-Speed mode, and switches
+# to host once external power is absent, so otg_switch/usb_midu never drive
+# 5 V back into a charger or computer. File Transfer and Flash Drive hold the
+# port via /run/usbrole/device (src/usbport.h). Use a USB-A to USB-C cable
+# from a computer (powered-on G350 runs an autonomous DRP on CC that races
+# ~50/50 against a DRP computer on a C-to-C cable, proven 2026-12-14). No
+# FED_GADGET or FED_INPUT_UA: u2phy_otg is disabled and RK817's USB_IN reads
+# 0 V while charging.
+ROLE=host
+SUPPLY=dc-charger
+VBUS_YIELD=1
+
+# Diagnostics logged on state change (package/usbrole, log_facts), read only
+FACTS_REGULATORS="usb_midu otg_switch LDO_REG9"
+FACTS_PX30_USB2PHY=0xff2c0000
+FACTS_DWC2=0xff300000
