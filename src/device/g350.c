@@ -16,15 +16,18 @@
  *   IC (dc-charger/online=1 while rk817-charger/online=0 and in=0 V);
  * - its levels (RK_LEVELS_H, src/device/g350_levels.h): SPK 0..97, HP 7..188
  *   (HP_ATT_TOP tuned by ear on hardware) and backlight ladder;
- * - single top USB-C port a USB host by default (board/g350's
- *   etc/default/usbrole: ROLE=host with SUPPLY=dc-charger and VBUS_YIELD=1;
- *   u2phy_otg disabled because ID is grounded on the PCB), its policy in
- *   g350_profile.c's usb_port (host_default, udc_peer, S_XFER_CABLE_A_TO_C).
+ * - single top USB-C port defaulting to cold device mode (0 V) with
+ *   demand-driven sticky host mode (board/g350's etc/default/usbrole:
+ *   ROLE=demand with SUPPLY=dc-charger and LINK_GADGET; u2phy_otg disabled
+ *   because ID is grounded on the PCB), its policy in g350_profile.c's
+ *   usb_port (host_demand, S_XFER_CABLE_A_TO_C) and gadget link owned by
+ *   usbrole via RK_LINK_OWNER.
  *
  * Its panel scans 640x480 landscape, so pixel2.c's panel_turn (derived from
  * mode.h > mode.w) is automatically 0 here. */
 #define RK_ID            "g350"
 #define RK_DC_ONLINE     "/sys/class/power_supply/dc-charger/online"
+#define RK_LINK_OWNER    "/run/usbrole"
 #define RK_LEVELS_H      "g350_levels.h"
 #define RK_JACK          1
 
@@ -32,6 +35,8 @@
 
 /* ---- the USB-C port -------------------------------------------------------
  *
- * A USB host by default (yielding to device on incoming dc-charger power or a
- * launcher hold), its policy in its profile (g350_profile.c's usb_port,
- * src/usbport.h's usbport_of): plat_usb_port is the default's. */
+ * Cold device default with demand-driven sticky host mode (yielding to device
+ * on incoming dc-charger power or automatically dropping back to cold device
+ * when a plugged-in USB accessory is removed), its policy in its profile
+ * (g350_profile.c's usb_port, src/usbport.h's usbport_of): plat_usb_port is
+ * the default's. */

@@ -50,8 +50,8 @@ static int      g_binds;
  * by default, whose peer while held is g_port. plat_usb_peer goes through
  * usbport_peer for a policy with a peer, as the device files do. */
 static usb_peer held_peer(void) { return g_port; }
-static const usb_port k_default = { false, NULL, 0 };
-static const usb_port k_host = { true, held_peer, 0 };
+static const usb_port k_default = { false, NULL, 0, false };
+static const usb_port k_host = { true, held_peer, 0, false };
 static const usb_port *g_policy = &k_default;
 const usb_port *plat_usb_port(void) { return g_policy; }
 

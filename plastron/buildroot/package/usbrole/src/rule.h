@@ -81,9 +81,37 @@ int ur_decide(ur_state *s, const ur_sense *in, unsigned now_ms, unsigned *again_
  * when kept. */
 int ur_grant(ur_state *s, unsigned plug);
 
-/* ROLE=host or ROLE=device, a line of its own in /etc/default/usbrole's
- * text: "host", "device", or NULL for none (the pin is followed). */
+/* ROLE=host, ROLE=device, or ROLE=demand, a line of its own in
+ * /etc/default/usbrole's text: "host", "device", "demand", or NULL for
+ * none (the pin is followed). */
 const char *ur_fixed_role(const char *text);
+
+typedef struct {
+	int wanted;     /* launcher requested host mode: 1 on, 0 off */
+	int seen_dev;   /* a non-modeswitch, non-computer accessory enumerated in host mode */
+	int computer;   /* a computer (Mac) showed up on the host bus */
+} ur_demand;
+
+typedef struct {
+	int vbus;             /* external power in: 1, 0, -1 unreadable */
+	int dev_held;         /* /run/usbrole/device held by a live launcher */
+	int link_busy;        /* LINK_GADGET bound or bind/unbind job running */
+	int accessory;        /* non-root-hub, non-computer, non-modeswitch USB device on bus */
+	int bus_any;          /* any non-root-hub USB device on bus (including modeswitch CD-ROM) */
+	int computer;         /* Apple Mac on host bus (ur_is_computer) */
+	const char *role_now; /* current role switch text ("host", "device", "none") */
+	const char *udc_state;/* current gadget controller state */
+} ur_demand_in;
+
+/* Parse "on"/"1" (*on = 1) or "off"/"0" (*on = 0) from /run/usbrole/host. Returns 1 if valid. */
+int ur_demand_parse(const char *text, int *on);
+
+/* Apply a host demand request. Turning off always succeeds; turning on is refused (returns 0)
+ * while external power is present/unreadable (vbus != 0) or device mode is held (dev_held). */
+int ur_demand_set(ur_demand *d, int on, int vbus, int dev_held);
+
+/* Decide role ("host", "device", or "none") for ROLE=demand. */
+const char *ur_demand_want(ur_demand *d, const ur_demand_in *in, const char **why);
 
 /* A power supply's uevent (KEY=VALUE lines) as one line for the kernel's
  * log, into out (n bytes, always ended): "POWER_SUPPLY_" taken off each key,

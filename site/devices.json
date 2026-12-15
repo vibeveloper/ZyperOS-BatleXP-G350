@@ -243,7 +243,7 @@
       "missing": {
         "side-lights": "no side lights; green power LED and hardware charge LED",
         "charge-limit": "external charger IC, which no software can limit",
-        "usb-ask": "its port cannot tell a computer is there; open File Transfer to connect to a computer",
+        "usb-ask": "not tried on one yet",
         "usb-tethering": "not tried on one yet",
         "hotspot": "not tried on one yet",
         "player2": "not tried on one yet",

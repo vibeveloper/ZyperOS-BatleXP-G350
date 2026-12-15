@@ -105,11 +105,56 @@ static bool wait_device(unsigned ms, unsigned *took)
 	return false;
 }
 
+/* Wait until the role switch leaves "host" on a host_demand port. */
+static bool wait_not_host(unsigned ms, unsigned *took)
+{
+	unsigned t0 = mono_ms();
+	char role[16];
+
+	for (;;) {
+		if (!first_file(g_role, "role", role, sizeof role) || strncmp(role, "host", 4) != 0) {
+			*took = mono_ms() - t0;
+			return true;
+		}
+		if (mono_ms() - t0 >= ms) break;
+		usleep(10000);
+	}
+	*took = mono_ms() - t0;
+	return false;
+}
+
 void usbport_hold(bool on)
 {
+	const usb_port *p = plat_usb_port();
 	char path[300];
 
-	if (!plat_usb_port()->host_default || on == g_held) return;
+	if (p->host_demand) {
+		char role[16];
+
+		if (!on) return;
+		if (first_file(g_role, "role", role, sizeof role) && !strncmp(role, "host", 4)) {
+			char tmp[310];
+			int fd;
+			bool ok;
+			unsigned took = 0;
+
+			snprintf(path, sizeof path, "%s/host", g_run);
+			snprintf(tmp, sizeof tmp, "%s.new", path);
+			fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+			ok = fd >= 0 && write(fd, "off\n", 4) == 4;
+			if (fd >= 0) close(fd);
+			if (ok) ok = rename(tmp, path) == 0;
+			if (!ok) unlink(tmp);
+			if (!ok)
+				fprintf(stderr, "usb: could not write demand host off request for File Transfer\n");
+			else if (wait_not_host(USBPORT_ROLE_WAIT_MS, &took))
+				fprintf(stderr, "usb: left demand host mode for File Transfer in %u ms\n", took);
+			else
+				fprintf(stderr, "usb: demand host mode did not leave host within %u ms\n", took);
+		}
+		return;
+	}
+	if (!p->host_default || on == g_held) return;
 	g_held = on;
 	snprintf(path, sizeof path, "%s/device", g_run);
 	if (on) {
@@ -152,6 +197,7 @@ const usb_port *usbport_of(const struct device_profile *p)
 	static usb_port port;
 
 	port.host_default = p && p->usb_port.host_default;
+	port.host_demand = p && p->usb_port.host_demand;
 	port.peer = p && p->usb_port.udc_peer ? usbport_udc_peer : NULL;
 	port.cable_hint = p ? (str_id)p->usb_port.cable_hint : (str_id)0;
 	return &port;

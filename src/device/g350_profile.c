@@ -111,21 +111,17 @@ const device_profile device_profile_g350 = {
 	 * (board/g350's /etc/default/cardslot) */
 	.card_slots = 2,
 	.slot2_name = "TF2",
-	/* USB host by default on its single top USB-C port (board/g350's
-	 * etc/default/usbrole: ROLE=host with SUPPLY=dc-charger and
-	 * VBUS_YIELD=1), matching stock, ROCKNIX, PAN4ELEC, and ArkOS: a USB
-	 * Wi-Fi adapter works on a plain USB-C to USB-A adapter with no
-	 * question and no setting (RTL8821CU 0bda:c820 and RTL8723DU 0bda:d723
-	 * proven on real hardware 2026-12-13), while VBUS_YIELD=1 yields to
-	 * device whenever external power is present on dc-charger/online (and
-	 * drops usb_midu via the otg_switch parent chain). File Transfer and
-	 * Flash Drive hold the port via /run/usbrole/device, read a computer
-	 * from the gadget controller state (udc_peer), and hint at a USB-A to
-	 * USB-C cable (proven 2026-12-14: powered-on G350 presents an
-	 * autonomous DRP on CC that races ~50/50 against a DRP computer on a
-	 * C-to-C cable, whereas a fixed-source USB-A to USB-C cable connects
-	 * 100% of the time in both 180-degree orientations). */
-	.usb_port = { .host_default = true, .udc_peer = true, .cable_hint = S_XFER_CABLE_A_TO_C },
+	/* Cold device default (0 V) with demand-driven sticky host mode on its
+	 * single top USB-C port (board/g350's etc/default/usbrole: ROLE=demand with
+	 * SUPPLY=dc-charger and LINK_GADGET): matches G350 hardware where ID is
+	 * grounded and ME4057AN sits behind U4016/Q4. Cold device mode keeps
+	 * usb_midu off at idle and connects 100% A-to-C (5/5) and ~55% C-to-C
+	 * (16/29 combined across 0xB4=0x00 tests, 0/29 UFP loops), while usbrole
+	 * owns px2/UDC and probes computer vs charger on dc-charger/online = 1. Toggling MENU > Connections > USB Accessories On
+	 * requests host mode (4.991 V via otg_switch/usb_midu) for USB Wi-Fi
+	 * adapters and auto-returns to cold 0 V on unplug. File Transfer hints at a
+	 * USB-A to USB-C cable when needed. */
+	.usb_port = { .host_demand = true, .cable_hint = S_XFER_CABLE_A_TO_C },
 	/* No Charge Limit: proven on real hardware (2026-12-07) that charging
 	 * goes through an external charger IC (dc-charger/online=1 while
 	 * rk817-charger/online=0 and in=0 V), so RK817's charge-control

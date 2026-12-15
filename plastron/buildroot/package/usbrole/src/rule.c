@@ -99,8 +99,105 @@ const char *ur_fixed_role(const char *text)
 			return "host";
 		if (!strncmp(l, "ROLE=device", 11) && (!l[11] || l[11] == '\n'))
 			return "device";
+		if (!strncmp(l, "ROLE=demand", 11) && (!l[11] || l[11] == '\n'))
+			return "demand";
 	}
 	return NULL;
+}
+
+int ur_demand_parse(const char *text, int *on)
+{
+	size_t n;
+
+	if (!text || !on)
+		return 0;
+	n = strlen(text);
+	while (n && (text[n - 1] == '\n' || text[n - 1] == '\r'))
+		n--;
+	if ((n == 2 && !strncmp(text, "on", 2)) || (n == 1 && text[0] == '1')) {
+		*on = 1;
+		return 1;
+	}
+	if ((n == 3 && !strncmp(text, "off", 3)) || (n == 1 && text[0] == '0')) {
+		*on = 0;
+		return 1;
+	}
+	return 0;
+}
+
+int ur_demand_set(ur_demand *d, int on, int vbus, int dev_held)
+{
+	if (!d)
+		return 0;
+	if (!on) {
+		d->wanted = 0;
+		d->seen_dev = 0;
+		return 1;
+	}
+	if (vbus != 0 || dev_held)
+		return 0;
+	d->wanted = 1;
+	d->seen_dev = 0;
+	d->computer = 0;
+	return 1;
+}
+
+const char *ur_demand_want(ur_demand *d, const ur_demand_in *in, const char **why)
+{
+	const char *w, *want;
+
+	(void)in->udc_state;
+	if (in->vbus > 0) {
+		d->wanted = 0;
+		d->seen_dev = 0;
+		want = "device";
+		w = "power coming in on the port: a device until it goes";
+	} else if (in->vbus < 0) {
+		d->wanted = 0;
+		d->seen_dev = 0;
+		want = "device";
+		w = "power reading failed: a device until it can be read";
+	} else if (in->dev_held) {
+		d->wanted = 0;
+		d->seen_dev = 0;
+		want = "device";
+		w = "the launcher holds the port for a computer";
+	} else if (in->computer) {
+		d->wanted = 0;
+		d->seen_dev = 0;
+		d->computer = 1;
+		want = "none";
+		w = "a computer on the host bus: back to device";
+	} else if (d->wanted) {
+		if (in->role_now && !strncmp(in->role_now, "host", 4)) {
+			if (in->accessory)
+				d->seen_dev = 1;
+			if (d->seen_dev && !in->bus_any) {
+				d->wanted = 0;
+				d->seen_dev = 0;
+				want = "none";
+				w = "accessory unplugged: back to cold device";
+			} else {
+				want = "host";
+				w = "host mode active for USB accessory";
+			}
+		} else if (in->link_busy) {
+			want = "device";
+			w = "waiting for gadget link to unbind before host";
+		} else {
+			want = "host";
+			w = "host mode requested for USB accessory";
+		}
+	} else if (in->link_busy) {
+		want = "device";
+		w = "waiting for gadget link to unbind after unplug";
+	} else {
+		want = "none";
+		w = "cold device idle (no external power, no host demand)";
+	}
+	if (why)
+		*why = w;
+	return want;
 }
 
 /* The keys whose values move without a fact changing */

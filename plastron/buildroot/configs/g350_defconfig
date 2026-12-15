@@ -85,8 +85,8 @@ BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
 BR2_PACKAGE_E2FSPROGS=y
 # BR2_PACKAGE_E2FSPROGS_FSCK is not set
 
-# Wi-Fi from a USB adapter on the top USB-C port (usbrole ROLE=host with
-# VBUS_YIELD=1): the kernel's drivers in board/px2/linux-px2.config (modules
+# Wi-Fi from a USB adapter on the top USB-C port (usbrole ROLE=demand,
+# enabled on demand from MENU > Connections > USB Accessories): the kernel's drivers in board/px2/linux-px2.config (modules
 # usbrole loads when one is plugged in), as on the Pixel 2 and R36S: the
 # firmware for the chips they drive, from linux-firmware, wpa_supplicant and
 # wpa_cli over nl80211, the wireless regulatory database, usb_modeswitch_data
@@ -111,6 +111,9 @@ BR2_PACKAGE_WPA_SUPPLICANT=y
 BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
 BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
 BR2_PACKAGE_WPA_SUPPLICANT_WPA3=y
+# Sync's engine (MENU > Connections > Sync, src/syncd.h): Syncthing, which
+# the launcher runs only while Sync is on and never during a game
+BR2_PACKAGE_SYNCTHING=y
 BR2_PACKAGE_WIRELESS_REGDB=y
 BR2_PACKAGE_USB_MODESWITCH_DATA=y
 BR2_PACKAGE_AIC8800=y

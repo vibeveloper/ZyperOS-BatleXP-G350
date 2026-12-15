@@ -402,6 +402,7 @@ static void fixed_and_facts(void)
 	CHECK(ur_fixed_role("# why\nROLE=device\n") && !strcmp(ur_fixed_role("# why\nROLE=device\n"), "device"),
 	      "ROLE=device after a comment");
 	CHECK(ur_fixed_role("ROLE=host") && !strcmp(ur_fixed_role("ROLE=host"), "host"), "ROLE=host at the end");
+	CHECK(ur_fixed_role("ROLE=demand\n") && !strcmp(ur_fixed_role("ROLE=demand\n"), "demand"), "ROLE=demand");
 	/* The R36S's own: a host for good, as ArkOS has it (a Wi-Fi adapter, a
 	 * pad, a drive at once), a device only while File Transfer holds it */
 	f = fopen("plastron/buildroot/board/r36s/rootfs-overlay/etc/default/usbrole", "r");
@@ -417,20 +418,23 @@ static void fixed_and_facts(void)
 		CHECK(ur_default(text, "FACTS_PX30_USB2PHY", out, sizeof out) && !strcmp(out, "0xff2c0000"),
 		      "the R36S's facts name its USB2 PHY's GRF: '%s'", out);
 	}
-	/* The BatleXP G350's own: a host by default on its single USB-C port,
-	 * yielding to device whenever external power comes in on dc-charger */
+	/* The BatleXP G350's own: cold device default on its single USB-C port
+	 * with demand-driven sticky host mode (ROLE=demand, LINK_GADGET) */
 	f = fopen("plastron/buildroot/board/g350/rootfs-overlay/etc/default/usbrole", "r");
 	CHECK(f != NULL, "the G350's /etc/default/usbrole is there");
 	if (f) {
 		got = fread(text, 1, sizeof text - 1, f);
 		fclose(f);
 		text[got] = '\0';
-		CHECK(ur_fixed_role(text) && !strcmp(ur_fixed_role(text), "host"), "the G350's port is ROLE=host");
+		CHECK(ur_fixed_role(text) && !strcmp(ur_fixed_role(text), "demand"), "the G350's port is ROLE=demand");
 		CHECK(got < sizeof text - 1, "the G350's file fits usbrole's room for it");
 		CHECK(ur_default(text, "SUPPLY", out, sizeof out) && !strcmp(out, "dc-charger"),
 		      "the G350's SUPPLY is dc-charger: '%s'", out);
-		CHECK(ur_default(text, "VBUS_YIELD", out, sizeof out) && !strcmp(out, "1"),
-		      "the G350's VBUS_YIELD is 1: '%s'", out);
+		CHECK(ur_default(text, "LINK_GADGET", out, sizeof out) &&
+		      !strcmp(out, "/sys/kernel/config/usb_gadget/px2"),
+		      "the G350's LINK_GADGET is px2: '%s'", out);
+		CHECK(!ur_default(text, "VBUS_YIELD", out, sizeof out),
+		      "the G350's ROLE=demand needs no VBUS_YIELD");
 		CHECK(ur_default(text, "FACTS_REGULATORS", out, sizeof out) && !strcmp(out, "usb_midu otg_switch LDO_REG9"),
 		      "the G350's facts name its port's regulators: '%s'", out);
 		CHECK(ur_default(text, "FACTS_PX30_USB2PHY", out, sizeof out) && !strcmp(out, "0xff2c0000"),
@@ -1086,6 +1090,86 @@ static void module_aliases(void)
 	CHECK(!ur_module_alias(""), "nothing");
 }
 
+/* Demand-driven sticky host mode (ROLE=demand) */
+static void demand_host(void)
+{
+	ur_demand d = { 0 };
+	const char *why = NULL;
+	int on = -1;
+
+	/* Parse host demand request words */
+	CHECK(ur_demand_parse("on\n", &on) && on == 1, "parse on");
+	CHECK(ur_demand_parse("1\r\n", &on) && on == 1, "parse 1");
+	CHECK(ur_demand_parse("off\n", &on) && on == 0, "parse off");
+	CHECK(ur_demand_parse("0", &on) && on == 0, "parse 0");
+	CHECK(!ur_demand_parse("maybe\n", &on) && !ur_demand_parse("", &on), "reject invalid demand word");
+
+	/* Cold device idle when unplugged with no demand */
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .role_now = "none" }, &why), "none"),
+	      "unplugged idle is none (%s)", why ? why : "");
+	/* External power or unreadable power forces device and clears demand */
+	CHECK(!ur_demand_set(&d, 1, 1, 0), "host demand refused while vbus=1");
+	CHECK(!ur_demand_set(&d, 1, -1, 0), "host demand refused while vbus=-1");
+	CHECK(!ur_demand_set(&d, 1, 0, 1), "host demand refused while device held");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 1, .role_now = "none" }, &why), "device"),
+	      "vbus=1 yields to device");
+	/* Unplugged after charger: wait if gadget link still busy, then return to none */
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .link_busy = 1, .role_now = "device" }, &why),
+	              "device"),
+	      "wait for link unbind after unplug");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .link_busy = 0, .role_now = "device" }, &why),
+	              "none"),
+	      "return to cold none once unbind completes");
+
+	/* Request host mode when unplugged: wait for link unbind if busy, then switch to host */
+	CHECK(ur_demand_set(&d, 1, 0, 0) && d.wanted == 1, "host demand accepted when vbus=0");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .link_busy = 1, .role_now = "device" }, &why),
+	              "device"),
+	      "wait for gadget unbind before switching to host");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .link_busy = 0, .role_now = "device" }, &why),
+	              "host"),
+	      "enter host once unbind done");
+	/* Wait patiently in host mode while empty or during usb_modeswitch CD-ROM -> WLAN flip */
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .role_now = "host" }, &why), "host") &&
+	      d.wanted && !d.seen_dev,
+	      "empty host stays armed waiting for dongle");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .bus_any = 1, .accessory = 0,
+	                                                  .role_now = "host" }, &why), "host") &&
+	      !d.seen_dev,
+	      "modeswitch CD-ROM keeps host armed without latching seen_dev");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .bus_any = 0, .accessory = 0,
+	                                                  .role_now = "host" }, &why), "host") &&
+	      d.wanted,
+	      "transient disconnect during modeswitch stays host");
+	/* Real accessory enumerates -> seen_dev latches -> unplug auto-returns to cold none */
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .bus_any = 1, .accessory = 1,
+	                                                  .role_now = "host" }, &why), "host") &&
+	      d.seen_dev,
+	      "real accessory latches seen_dev");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .bus_any = 0, .accessory = 0,
+	                                                  .role_now = "host" }, &why), "none") &&
+	      !d.wanted && !d.seen_dev,
+	      "accessory unplug clears demand back to cold none");
+
+	/* External vbus=1 overrides active host mode */
+	CHECK(ur_demand_set(&d, 1, 0, 0) && d.wanted == 1, "re-arm demand host");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 1, .role_now = "host" }, &why), "device") &&
+	      !d.wanted,
+	      "vbus=1 drops active host mode");
+
+	/* Mac on host bus drops back to none and sets computer flag */
+	CHECK(ur_demand_set(&d, 1, 0, 0) && d.wanted == 1, "re-arm demand host for Mac test");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .computer = 1, .bus_any = 1,
+	                                                  .role_now = "host" }, &why), "none") &&
+	      !d.wanted && d.computer,
+	      "Mac on host bus returns to cold none");
+
+	/* Manual Off clears demand immediately */
+	CHECK(ur_demand_set(&d, 1, 0, 0) && ur_demand_set(&d, 0, 0, 0) && !d.wanted, "manual off");
+	CHECK(!strcmp(ur_demand_want(&d, &(ur_demand_in){ .vbus = 0, .role_now = "host" }, &why), "none"),
+	      "manual off returns to none");
+}
+
 int main(void)
 {
 	fixed_and_facts();
@@ -1113,6 +1197,7 @@ int main(void)
 	otg_writes();
 	otg_board();
 	module_aliases();
+	demand_host();
 	if (fails) {
 		fprintf(stderr, "usbrole rule-check: %d failed\n", fails);
 		return 1;

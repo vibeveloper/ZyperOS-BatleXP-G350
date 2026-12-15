@@ -124,7 +124,9 @@ static char role_file[320];    /* the role switch */
 #define DEVICE_FILE RUN_DIR "/device"  /* the launcher holds the port for a computer */
 #define MODE_FILE  RUN_DIR "/mode"
 static int run_ok;             /* RUN_DIR is root's own directory */
-static const char *fixed_role; /* "host" or "device" for good, or NULL */
+static const char *fixed_role; /* "host", "device", or "demand", or NULL */
+static int demand_mode;        /* ROLE=demand: cold device default, sticky host on request */
+static ur_demand demand;
 static int vbus_yield;         /* VBUS_YIELD=1: ROLE=host yields to device while SUPPLY is online */
 #define DEFAULTS   "/etc/default/usbrole"
 /* Power coming in from the other end: a computer or a charger. The supply is
@@ -366,8 +368,47 @@ static void read_mode(void)
 		                             : "usbrole: accessories asked about\n");
 }
 
-/* The launcher's USB Accessory: the plug's number in HOST_FILE, read once
- * (a regular file of root's, a few bytes) and deleted */
+/* usb_modeswitch_dispatcher's configs: its override folder, then the data's
+ * (usb_modeswitch_dispatcher.tcl's setup(dbdir_etc) and setup(dbdir)) */
+static const char *const switch_dirs[] = { "/etc/usb_modeswitch.d", "/usr/share/usb_modeswitch", NULL };
+
+/* Scan the USB host bus (ROLE=demand): any non-root-hub device, any Apple Mac
+ * (ur_is_computer), and any non-modeswitch accessory. */
+static void usb_bus_scan(int *accessory, int *bus_any, int *computer)
+{
+	DIR *d = opendir("/sys/bus/usb/devices");
+	struct dirent *e;
+
+	*accessory = *bus_any = *computer = 0;
+	if (!d)
+		return;
+	while ((e = readdir(d))) {
+		char path[320], v[16], pid[16], p[64], id[24];
+
+		if (e->d_name[0] == '.' || !strncmp(e->d_name, "usb", 3) || strchr(e->d_name, ':'))
+			continue;
+		*bus_any = 1;
+		snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/idVendor", e->d_name);
+		if (read_line(path, v, sizeof v) < 0)
+			continue;
+		snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/idProduct", e->d_name);
+		if (read_line(path, pid, sizeof pid) < 0)
+			continue;
+		snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/product", e->d_name);
+		if (read_line(path, p, sizeof p) == 0 && ur_is_computer(v, p)) {
+			*computer = 1;
+			continue;
+		}
+		snprintf(id, sizeof id, "%.4s:%.4s", v, pid);
+		if (!ur_switch_config(switch_dirs, id))
+			*accessory = 1;
+	}
+	closedir(d);
+}
+
+static int device_asked(void);
+
+/* The launcher's USB Accessory (or host demand on/off): read once and deleted */
 static void read_request(void)
 {
 	char text[32];
@@ -393,6 +434,22 @@ static void read_request(void)
 	if (got <= 0)
 		return;
 	text[got] = '\0';
+	if (demand_mode) {
+		int on = 0;
+		char vbus_s[8];
+		int vbus;
+
+		if (!ur_demand_parse(text, &on)) {
+			log_to_kernel("usbrole: invalid host demand request\n");
+			return;
+		}
+		vbus = read_line(vbus_in, vbus_s, sizeof vbus_s) < 0 ? -1 : !strcmp(vbus_s, "1");
+		if (ur_demand_set(&demand, on, vbus, device_asked()))
+			log_to_kernel(on ? "usbrole: host mode requested\n" : "usbrole: host mode off\n");
+		else
+			log_to_kernel("usbrole: host mode refused (external power or device hold)\n");
+		return;
+	}
 	plug = (unsigned)strtoul(text, NULL, 10);
 	log_to_kernel(ur_grant(&rule, plug) ? "usbrole: power it, as the player said\n"
 	                                    : "usbrole: a request for a plug that cannot have power now\n");
@@ -544,9 +601,13 @@ static int line_probe(void)
 		return 0;
 	while ((e = readdir(d))) {
 		const char *k;
+		char fn[64];
 		int fd;
 
 		if (e->d_name[0] == '.') continue;
+		snprintf(path, sizeof path, "/sys/class/udc/%s/function", e->d_name);
+		if (read_line(path, fn, sizeof fn) == 0 && !fn[0])
+			continue;            /* no gadget bound yet: avoid soft_connect noise */
 		snprintf(path, sizeof path, "/sys/class/udc/%s/soft_connect", e->d_name);
 		if ((fd = open(path, O_WRONLY | O_CLOEXEC)) < 0) continue;
 		if (write(fd, "disconnect", 10) != 10) {
@@ -962,6 +1023,56 @@ static int device_asked(void)
 	return 0;
 }
 
+/* Demand-driven host mode (ROLE=demand): cold device default, sticky host for
+ * requested USB accessories until unplugged, external 5 V, Mac host, or Off. */
+static unsigned follow_demand(char *role, size_t role_n)
+{
+	char udc[32], vbus[8], line[200];
+	const char *want, *why;
+	ur_sense in = { 0 };
+	int fd, held, link_busy, acc = 0, bus_any = 0, comp = 0;
+
+	in.vbus = read_line(vbus_in, vbus, sizeof vbus) < 0 ? -1 : !strcmp(vbus, "1");
+	udc_state(udc, sizeof udc);
+	held = device_asked();
+	if (demand.wanted && in.vbus == 0 && !held && link_on && !gadget_link.s.host)
+		ul_io_host(&gadget_link, 1);
+	link_busy = link_on && (gadget_link.s.bound || gadget_link.s.job != UL_JOB_NONE);
+	if (!strncmp(role, "host", 4))
+		usb_bus_scan(&acc, &bus_any, &comp);
+	want = ur_demand_want(&demand,
+	                      &(ur_demand_in){
+	                              .vbus = in.vbus,
+	                              .dev_held = held,
+	                              .link_busy = link_busy,
+	                              .accessory = acc,
+	                              .bus_any = bus_any,
+	                              .computer = comp,
+	                              .role_now = role,
+	                              .udc_state = udc,
+	                      },
+	                      &why);
+	if (!strcmp(want, "host") && link_on)
+		ul_io_host(&gadget_link, 1);
+	rule.plug = 0;
+	rule.can_ask = 0;
+	rule.computer = demand.computer;
+	write_state(&in, !strcmp(want, "host") ? "host" : "device");
+	if (strcmp(role, want) && (fd = open(role_file, O_WRONLY | O_CLOEXEC)) >= 0) {
+		if (write(fd, want, strlen(want)) > 0) {
+			snprintf(line, sizeof line, "usbrole: %s: %s (the gadget controller %s)\n",
+			         want, why, udc[0] ? udc : "-");
+			log_to_kernel(line);
+			snprintf(role, role_n, "%s", want);
+		}
+		close(fd);
+	}
+	if (strcmp(role, "host") && link_on && gadget_link.s.host)
+		ul_io_host(&gadget_link, 0);
+	log_facts();
+	return FACTS_MS;
+}
+
 /* The port's facts, rule.c's answer, and the role switch set to it. How
  * long until it wants to look again with no event, 0 for not. */
 static unsigned follow_pin(void)
@@ -975,6 +1086,8 @@ static unsigned follow_pin(void)
 
 	if (role_off || read_line(role_file, role, sizeof role) < 0)
 		return 0;
+	if (demand_mode)
+		return follow_demand(role, sizeof role);
 	if (fixed_role) {
 		static int probed;
 		char udc[32], line[200];
@@ -1125,10 +1238,6 @@ static void load_driver(const char *alias)
 	_exit(127);
 }
 
-/* usb_modeswitch_dispatcher's configs: its override folder, then the data's
- * (usb_modeswitch_dispatcher.tcl's setup(dbdir_etc) and setup(dbdir)) */
-static const char *const switch_dirs[] = { "/etc/usb_modeswitch.d", "/usr/share/usb_modeswitch", NULL };
-
 /* The device name ("1-1") to usb_modeswitch's own udev program, as the rule
  * gives it ('/%k'), when the dispatcher has a config for its id
  * ("0bda:1a2b"); the program starts the dispatcher and returns. Not waited
@@ -1211,6 +1320,7 @@ int main(void)
 	int sock;
 
 	fixed_role = read_fixed();
+	demand_mode = fixed_role && !strcmp(fixed_role, "demand");
 	vbus_yield = ur_default(defaults, "VBUS_YIELD", yield, sizeof yield) && !strcmp(yield, "1");
 	if (!ur_default(defaults, "SUPPLY", supply, sizeof supply) || strchr(supply, '/'))
 		snprintf(supply, sizeof supply, "%s", SUPPLY_DEFAULT);
@@ -1247,6 +1357,8 @@ int main(void)
 	signal(SIGCHLD, SIG_IGN);
 	run_dir();
 	fed_setup();
+	if (demand_mode)
+		follow_pin();
 	if (link_gadget[0] && run_ok) {
 		ul_io_start(&gadget_link, &(ul_cfg){ RUN_DIR, link_gadget, "/sys/class/udc", vbus_in, "/dev/kmsg",
 		                              now_ms });
@@ -1273,7 +1385,7 @@ int main(void)
 		/* poll() leaves out an entry whose fd is -1 */
 		struct pollfd p[5] = { { .fd = sock, .events = POLLIN }, { .fd = watch, .events = POLLIN },
 		                       { .fd = fed_state_fd, .events = POLLPRI } };
-		ssize_t got;
+		ssize_t got = 0;
 		const char *last;
 		unsigned wait = again;
 		int r, n = 3;
@@ -1288,13 +1400,40 @@ int main(void)
 		}
 		/* The grace running out: looked at again on time, events or not */
 		r = poll(p, (nfds_t)n, wait ? (int)wait : -1);
+		if (demand_mode) {
+			if (p[0].revents & POLLIN) {
+				got = recv(sock, msg, sizeof msg - 1, 0);
+				if (got > 0) {
+					msg[got] = '\0';
+					if (strstr(msg, "/extcon/") || strstr(msg, "/power_supply/") ||
+					    strstr(msg, "/usb1/1-") || ((fixed_role || otg) && (strstr(msg, "/udc/") || strstr(msg, "/usb"))))
+						again = follow_pin();
+				}
+			}
+			if (watch >= 0 && (p[1].revents & POLLIN)) {
+				char ev[1024];
+
+				while (read(watch, ev, sizeof ev) > 0) {}
+				read_mode();
+				read_request();
+				again = follow_pin();
+			}
+			if (r == 0)
+				again = follow_pin();
+		}
 		/* The link looks at everything of its own at each wake: a job's
 		 * end, the power, the controller's state, a request, Developer
 		 * Mode, the clock; a few small files */
-		if (link_on)
+		int was_job = link_on && gadget_link.s.job != UL_JOB_NONE;
+
+		if (link_on) {
 			ul_io_look(&gadget_link);
+			if (demand_mode && was_job && gadget_link.s.job == UL_JOB_NONE)
+				again = follow_pin();
+		}
 		if (r == 0) {
-			again = follow_pin();
+			if (!demand_mode)
+				again = follow_pin();
 			continue;
 		}
 		/* The UDC's state changed (a host set a configuration, a reset, the
@@ -1310,7 +1449,7 @@ int main(void)
 			again = follow_pin();
 		}
 		/* The launcher's request, the moment it is written */
-		if (watch >= 0 && (p[1].revents & POLLIN)) {
+		if (!demand_mode && watch >= 0 && (p[1].revents & POLLIN)) {
 			char ev[1024];
 
 			while (read(watch, ev, sizeof ev) > 0) {}
@@ -1320,15 +1459,19 @@ int main(void)
 		}
 		if (!(p[0].revents & POLLIN))
 			continue;
-		got = recv(sock, msg, sizeof msg - 1, 0);
-		if (got <= 0)
+		if (!demand_mode) {
+			got = recv(sock, msg, sizeof msg - 1, 0);
+			if (got <= 0)
+				continue;
+			msg[got] = '\0';
+		} else if (got <= 0) {
 			continue;
-		msg[got] = '\0';
+		}
 		last = strrchr(msg, '/');
 		/* The pin's cable, and the charger's input, which can settle
 		 * after it */
-		if (strstr(msg, "/extcon/") || strstr(msg, "/power_supply/") ||
-		    strstr(msg, "/usb1/1-") || ((fixed_role || otg) && (strstr(msg, "/udc/") || strstr(msg, "/usb")))) {
+		if (!demand_mode && (strstr(msg, "/extcon/") || strstr(msg, "/power_supply/") ||
+		    strstr(msg, "/usb1/1-") || ((fixed_role || otg) && (strstr(msg, "/udc/") || strstr(msg, "/usb"))))) {
 			again = follow_pin();
 		}
 		else if (!strncmp(msg, "add@", 4) && last && !strncmp(last, "/controlC", 9) &&
